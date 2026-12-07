@@ -148,10 +148,19 @@ n8n을 24시간으로 돌려도 **신규 배분 알림은 여전히 09:00~18:00�
 
 ## 운영 메모
 
-- **PAT 만료 주의 — 현재 토큰 `n8n-voc-dispatch`(fine-grained) 만료 2026-12-06(일)**: 만료되면 dispatch가 401로 실패하고, 알림은 Actions 내장 cron 수준(하루 0~3회)으로 조용히 떨어지며 요약은 0회가 된다. **11/30 전에 재발급 → n8n 자격증명 `GitHub PAT — voc-ticket-notifier` 값 교체**(사람이 직접).
+- **PAT — 현재 토큰 `n8n-voc-dispatch`(fine-grained): 2026-12-07 재발급, 만료 없음.** 범위는 저장소 `voc-ticket-notifier`만, Actions 읽기·쓰기 + 메타데이터 읽기.
+  이전 토큰은 2026-12-06에 만료돼 12-07 09:00~09:30 dispatch 5회(요약 포함)가 401로 실패했다. 요약은 09:28에 수동으로 1회 보냈고, 09:40 회차부터 정상이다.
+  - 다시 바꿀 때(유출 의심 등): GitHub Settings → Developer settings → Fine-grained tokens → `n8n-voc-dispatch` → Regenerate token
+    → n8n 자격증명 `GitHub PAT — voc-ticket-notifier`의 Value를 `Bearer <새 PAT>`로 교체(사람이 직접). 워크플로 재게시는 필요 없다.
+  - 401 원인은 n8n 실행 오류의 설명으로 가른다. `Bad credentials` = 토큰 자체가 무효(만료·폐기),
+    `Requires authentication` = GitHub가 헤더를 못 알아봄(`Bearer ` 누락·Name 변경 등 형식 오류).
+    12-07 첫 교체 뒤 오류가 후자로 바뀌어 20분 더 실패했고, 값을 다시 고친 뒤 정상화됐다.
+  - 요약이 안 나간 날 다시 보내기: 그날 Actions 실행과 채널 게시가 없는지 먼저 확인한 뒤
+    `gh workflow run voc-tickets.yml -R woojungkim-pluglink/voc-ticket-notifier --ref main -f mode=summary -f dry_run=false`를 **1회만** 실행한다(요약은 멱등이 아니다).
+    로그의 `일일 요약 발송 완료`로 확인한다. n8n의 '워크플로 실행' 버튼 시험은 요약 트리거까지 돌 수 있어 피한다.
 - **실패 알림 연결됨(2026-10-20)**: `settings.errorWorkflow` = 공용 에러 워크플로우 `lhe4NxJX2N2odbKA`(→ #쿠이슬랙비서). 401 등 dispatch 실패 시 '워크플로우: VOC 티켓 알림 트리거 (→GitHub Actions) / 실패 노드 / 에러' 형식으로 경보가 간다.
   변경 방법: REST `PATCH /rest/workflows/{id}` 에 `{name, settings, versionId}` — 이름·설정은 버전 대상이 아니라 publish 없이 반영됐다(activeVersionId·노드 불변 확인). 실제 실패 상황으로 경보를 시험하지는 않았다.
 - **public 리포 60일 무활동 자동 비활성**: 리포에 60일간 커밋이 없으면 GitHub가 schedule 이 있는 워크플로우를 **통째로** 비활성화한다(`disabled_inactivity`). 그러면 내장 cron 뿐 아니라 **n8n dispatch 도 거부돼 알림·요약이 전부 무음 중단**된다(추정 — dispatch 거부는 미검증).
-  마지막 커밋 2026-10-20 기준 **2026-12-19 전에 커밋 1건**(문서 갱신이라도)을 넣을 것. 이미 꺼졌다면 `gh workflow enable voc-tickets.yml -R woojungkim-pluglink/voc-ticket-notifier`.
+  마지막 커밋 2026-12-07 기준 **2027-02-05 전에 커밋 1건**(문서 갱신이라도)을 넣을 것. 토큰 교체 같은 n8n 쪽 변경은 이 타이머를 리셋하지 못한다. 이미 꺼졌다면 `gh workflow enable voc-tickets.yml -R woojungkim-pluglink/voc-ticket-notifier`.
 - 이 트리거가 도입되면 품질기준의 **SLA 배분 후 20분**(10분 주기 + 실행시간 ~1분)과 **요약 평일 09:00**이 실제로 달성 가능해진다.
 - 되돌리기: n8n 워크플로우 비활성화 → Actions 내장 cron 폴백만 남음(하루 0~3회 notify, **요약 0회·야간 대기열 정체**).
