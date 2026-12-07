@@ -92,6 +92,12 @@ COMPLETED_STATUSES = {"COMPLETED", "CLOSED", "DONE", "CANCELED", "CANCELLED", "F
 # get_daily_delta가 상태별로 조회해 합산하므로, 너무 넓히면 불필요한 API 호출이 늘어난다.
 SUMMARY_DONE_STATUSES = ["COMPLETED", "CANCELLED"]
 
+# 대량 오발송 방지 (2026-12-07 커넥트 VoC·티켓 개편 배포 대응).
+# 티켓은 지워지지 않으므로 평소엔 이전 스냅샷 ID가 거의 다 다시 조회된다. 아래 기준을 벗어나면
+# ID 체계나 조회 조건의 의미가 바뀐 것으로 보고, 그 담당자는 알림을 보류하고 스냅샷도 그대로 둔다(실패 경보로 사람이 확인).
+SNAPSHOT_MIN_OVERLAP = 0.5   # 이전 스냅샷 중 이번에도 조회된 비율의 하한
+MAX_NEW_PER_EMPLOYEE = 10    # 한 담당자에게 한 번에 잡히는 신규(RECEIVED) 건수 상한
+
 # 상태 파일
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ticket_state.json")
 INITIAL_LOOKBACK_HOURS = 24
@@ -753,6 +759,15 @@ def find_new_tickets(jwt_token, state):
             record_error("신규감지 0건 응답(비정상)")
             continue
 
+        # 이전 스냅샷이 대부분 사라졌으면(티켓 ID 재부여·담당자 필드 의미 변경 등) 남은 티켓을 전부 신규로
+        # 오인해 대량 발송하게 된다 → 보류. 스냅샷을 덮어쓰지 않으므로 사람이 확인할 때까지 매 실행 경보가 난다.
+        if initialized and prev_ids and current_map:
+            kept = len(prev_ids & set(current_map.keys()))
+            if kept < len(prev_ids) * SNAPSHOT_MIN_OVERLAP:
+                print(f"  [{nickname}] 이전 스냅샷 {len(prev_ids)}건 중 {kept}건만 다시 조회됨 — ID·조회 조건 변경 가능성, 알림 보류·스냅샷 유지")
+                record_error("스냅샷 대량 불일치(알림 보류)")
+                continue
+
         # D3: '초기화 여부'를 빈 리스트가 아니라 키 존재로 판정한다.
         # (티켓 0건 담당자도 한 번 초기화되면 이후 첫 티켓을 신규로 감지 — 흡수하지 않음)
         if not initialized:
@@ -760,11 +775,18 @@ def find_new_tickets(jwt_token, state):
             print(f"  [{nickname}] 스냅샷 초기화 ({len(current_map)}건)")
         else:
             newly_assigned = set(current_map.keys()) - prev_ids - notified_ids
-            for tid in newly_assigned:
-                t = current_map[tid]
-                if t.get("assignedAdminUserName") and t.get("status") == "RECEIVED" and tid not in seen_tids:
-                    new_tickets.append(t)
-                    seen_tids.add(tid)
+            candidates = [tid for tid in newly_assigned
+                          if current_map[tid].get("assignedAdminUserName")
+                          and current_map[tid].get("status") == "RECEIVED"
+                          and tid not in seen_tids]
+            # 한 번에 너무 많이 잡히면(조회 조건이 무시돼 남의 티켓까지 오는 경우·대량 재배분) 채널 도배 대신 보류.
+            if len(candidates) > MAX_NEW_PER_EMPLOYEE:
+                print(f"  [{nickname}] 신규 {len(candidates)}건이 한꺼번에 잡힘 — 조회 조건 변경·대량 재배분 가능성, 알림 보류·스냅샷 유지")
+                record_error("신규 대량 감지(알림 보류)")
+                continue
+            for tid in candidates:
+                new_tickets.append(current_map[tid])
+                seen_tids.add(tid)
             employee_snapshot[nickname] = list(current_map.keys())
             if newly_assigned:
                 print(f"  [{nickname}] 신규 배분 감지 {len(newly_assigned)}건 (RECEIVED 필터 적용)")
