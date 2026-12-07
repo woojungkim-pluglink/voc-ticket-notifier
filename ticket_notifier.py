@@ -96,7 +96,10 @@ SUMMARY_DONE_STATUSES = ["COMPLETED", "CANCELLED"]
 # 티켓은 지워지지 않으므로 평소엔 이전 스냅샷 ID가 거의 다 다시 조회된다. 아래 기준을 벗어나면
 # ID 체계나 조회 조건의 의미가 바뀐 것으로 보고, 그 담당자는 알림을 보류하고 스냅샷도 그대로 둔다(실패 경보로 사람이 확인).
 SNAPSHOT_MIN_OVERLAP = 0.5   # 이전 스냅샷 중 이번에도 조회된 비율의 하한
-MAX_NEW_PER_EMPLOYEE = 10    # 한 담당자에게 한 번에 잡히는 신규(RECEIVED) 건수 상한
+SNAPSHOT_MIN_LOST = 20       # 위 비율 판정은 사라진 ID가 이 건수 이상일 때만 (티켓 적은 담당자의 소수 재배정 오판 방지)
+# 실측 최대: 정상 09:00 한 사람 9건(2026-06-30, 묶음 배정), 8일 공백 뒤 12건(2026-05-08, 상태 무관).
+# 조회 조건이 무시되면 전사 RECEIVED(12/7 기준 94건)가 담당자마다 잡히므로 25로도 걸린다.
+MAX_NEW_PER_EMPLOYEE = 25    # 한 담당자에게 한 번에 잡히는 신규(RECEIVED) 건수 상한
 
 # 상태 파일
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ticket_state.json")
@@ -763,7 +766,8 @@ def find_new_tickets(jwt_token, state):
         # 오인해 대량 발송하게 된다 → 보류. 스냅샷을 덮어쓰지 않으므로 사람이 확인할 때까지 매 실행 경보가 난다.
         if initialized and prev_ids and current_map:
             kept = len(prev_ids & set(current_map.keys()))
-            if kept < len(prev_ids) * SNAPSHOT_MIN_OVERLAP:
+            lost = len(prev_ids) - kept
+            if lost >= SNAPSHOT_MIN_LOST and kept < len(prev_ids) * SNAPSHOT_MIN_OVERLAP:
                 print(f"  [{nickname}] 이전 스냅샷 {len(prev_ids)}건 중 {kept}건만 다시 조회됨 — ID·조회 조건 변경 가능성, 알림 보류·스냅샷 유지")
                 record_error("스냅샷 대량 불일치(알림 보류)")
                 continue
