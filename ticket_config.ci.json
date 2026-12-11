@@ -1,6 +1,6 @@
 {
   "_comment": "GitHub Actions 전용 비-시크릿 설정. pluglink_password/slack_bot_token은 절대 여기 넣지 말 것 — Actions Secrets(env)로 주입됨. 이 파일은 반드시 private 저장소에만.",
-  "slack_channel": "#s3-사업개발-voc-tickets",
+  "slack_channel": "#s3-field-voc-tickets",
   "slack_channel_id": "C0ATSNLKAFM",
   "slack_member_ids": {
     "엔젤": "U023W7NM555",

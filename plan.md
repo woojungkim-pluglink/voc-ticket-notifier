@@ -15,7 +15,7 @@
 
 - **스크립트**: `ticket_notifier.py` — 워크스페이스에 존재
 - **Slack 설정**: `ticket_config.json` — Bot Token, Channel ID, 멤버 ID 모두 설정 완료
-  - 채널: `#s3-사업개발-voc-tickets`
+  - 채널: `#s3-field-voc-tickets` (2026-12-11 `#s3-사업개발-voc-tickets`에서 이름 변경, 채널 ID 그대로)
   - 팀원(2026-12-11~): 쿠이, 케이시, 체셔, 주노, 로건 (이전: 엔젤, 마크, 우성, 쿠이, 엘리, 케이시, 윤택, 체셔)
 - **실행 명령**:
   - 신규 알림: `python3 ticket_notifier.py notify`
@@ -73,7 +73,7 @@ cd /home/kwj7348/.paperclip/instances/default/workspaces/40773e92-355f-44bf-9610
 python3 ticket_notifier.py summary
 ```
 
-Slack `#s3-사업개발-voc-tickets` 채널에서 메시지 수신 확인.
+Slack `#s3-field-voc-tickets` 채널에서 메시지 수신 확인.
 
 ---
 
