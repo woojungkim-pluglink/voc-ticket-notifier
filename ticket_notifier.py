@@ -73,16 +73,20 @@ SLACK_CHANNEL_ID = _config.get("slack_channel_id", "")
 SLACK_MEMBER_IDS = _config.get("slack_member_ids", {})
 
 # 알림 대상 직원 닉네임 (커넥트 assignedAdminUserName 검색어). 공개 리포이므로 실명은 적지 않는다.
+# 2026-12-11 팀 개편으로 교체(이전: 영업관리팀 3명 + 시공관리팀 5명).
+# 담당 티켓이 1,900건(19쪽)을 넘는 담당자는 최근 생성분 1,900건만 비교한다(생성일 내림차순).
 TARGET_EMPLOYEES = [
-    "엔젤",   # 영업관리팀
-    "마크",   # 영업관리팀
-    "우성",   # 영업관리팀
-    "쿠이",   # 시공관리팀
-    "엘리",   # 시공관리팀
-    "케이시", # 시공관리팀
-    "윤택",   # 시공관리팀
-    "체셔",   # 시공관리팀
+    "쿠이",
+    "케이시",
+    "체셔",
+    "주노",
+    "로건",
 ]
+
+# 일일 요약의 팀 묶음. 대상 전원이 한 팀이다.
+SUMMARY_TEAMS = {
+    "Field Management": TARGET_EMPLOYEES,
+}
 
 # 완료(종결)로 간주하는 상태. 중간 상태(PROCESSING/MONITORING)는 여기에 없어야 완료 오판을 막는다.
 # (API 실측 종결 상태: COMPLETED, CANCELLED. 그 외 값은 방어적으로 포함)
@@ -606,10 +610,7 @@ def send_daily_summary(jwt_token):
     prev_day = get_previous_business_day(kst_now.date())
     prev_day_str = prev_day.strftime("%Y년 %m월 %d일")
 
-    TEAMS = {
-        "영업관리팀": ["엔젤", "마크", "우성"],
-        "시공관리팀": ["쿠이", "엘리", "케이시", "윤택", "체셔"],
-    }
+    TEAMS = SUMMARY_TEAMS
 
     # 현재 잔여 티켓 현황
     print("잔여 티켓 집계 중...")
@@ -727,6 +728,11 @@ def find_new_tickets(jwt_token, state):
     - 이후 실행: 스냅샷에 없는 새 ID + retry_ids에 있는 ID를 알림 대상으로 포함
     """
     employee_snapshot = state.setdefault("employee_snapshot", {})
+    # 대상에서 빠진 담당자의 스냅샷은 지운다. 남겨 두면 나중에 다시 대상이 됐을 때
+    # 그동안 쌓인 티켓을 신규로 오인한다(지우면 다시 들어올 때 조용히 초기화된다).
+    for nickname in [n for n in employee_snapshot if n not in TARGET_EMPLOYEES]:
+        del employee_snapshot[nickname]
+        print(f"  [{nickname}] 알림 대상 아님 — 스냅샷 삭제")
     notified_ids = set(str(tid) for tid in state.get("notified_ids", []))
     retry_ids = set(str(tid) for tid in state.get("retry_ids", []))
     new_tickets = []
